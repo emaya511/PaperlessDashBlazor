@@ -37,7 +37,7 @@ public class DocCardModel
     public QueryType Type { get; set; } = QueryType.Tag;
 
     /// <summary>Selected tag when Type == QueryType.Tag</summary>
-    public PaperlessTag? TagSelected { get; set; }
+    public TagEntity? TagSelected { get; set; }
 
     /// <summary>Search text when Type == QueryType.FullText</summary>
     public string? SearchText { get; set; }
@@ -50,11 +50,11 @@ public class DocCardModel
     public DateTime? LastRefreshed { get; set; }
 
     // ── Results ───────────────────────────────────────────────────────────
-    public List<PaperlessDocument> Documents { get; set; } = [];
+    public List<DocEntity> Documents { get; set; } = [];
     public int TotalCount { get; set; }
 
     // ── Selected Document & Preview Details ──────────────────────────────
-    public PaperlessDocument? DocSelected { get; set; }
+    public DocEntity? DocSelected { get; set; }
     public string? SelectedDocThumbnail { get; set; }
 
     /// <summary>Event raised whenever state changes (results loaded, selection changed)</summary>
@@ -83,17 +83,14 @@ public class DocCardModel
     public DocCardModel(CardEntity card, PaperlessService paperless)
     {
         Card = card;
-        List<QueryEntity> queryEntities  = card.Queries;
+        Id = card.Id;
+        Title = card.DocName ?? "Untagged";
         _paperless = paperless;
 
-        foreach(var query in queryEntities)
+        foreach (var query in card.Queries)
         {
-           PaperlessQuery PLQry = new PaperlessQuery(query,_paperless); 
+            Queries.Add(new PaperlessQuery(query, _paperless));
         }
-        //Id = card.ID;
-        //Query = query;
-        //Title = title ?? query.TagSelected?.Name ?? "Untagged";
-        //Query.OnChange += () => OnChange?.Invoke();
     }
 
     
@@ -108,9 +105,16 @@ public class DocCardModel
 
         try
         {
-            if (Type == QueryType.Tag && TagSelected is not null)
+            var combined = string.Concat(Queries.Select(q => q.ToQueryParam()));
+            if (!string.IsNullOrEmpty(combined))
             {
-                var (docs, total) = await _paperless.GetDocumentsByTagAsync(TagSelected.Id, PageSize);
+                var (docs, total) = await _paperless.GetDocumentsAsync(combined, PageSize);
+                Documents = docs;
+                TotalCount = total;
+            }
+            else if (Type == QueryType.Tag && TagSelected is not null)
+            {
+                var (docs, total) = await _paperless.GetDocumentsByTagAsync(TagSelected.PaperlessId, PageSize);
                 Documents = docs;
                 TotalCount = total;
             }
@@ -121,7 +125,7 @@ public class DocCardModel
             }
 
             // Auto-select first doc if none selected or previous selection gone
-            if (Documents.Count > 0 && (DocSelected is null || !Documents.Any(d => d.Id == DocSelected.Id)))
+            if (Documents.Count > 0 && (DocSelected is null || !Documents.Any(d => d.PaperlessId == DocSelected.PaperlessId)))
             {
                 await SelectDocumentAsync(Documents[0]);
             }
@@ -145,7 +149,7 @@ public class DocCardModel
 
     }
 
-    public async Task SelectDocumentAsync(PaperlessDocument doc)
+    public async Task SelectDocumentAsync(DocEntity doc)
     {
         //await Query.SelectDocumentAsync(doc);
 
@@ -154,9 +158,9 @@ public class DocCardModel
         SelectedDocThumbnail = null;
         NotifyChanged();
 
-        if (doc.Id > 0)
+        if (doc.PaperlessId > 0)
         {
-            SelectedDocThumbnail = await _paperless.GetDocumentThumbnailAsync(doc.Id);
+            SelectedDocThumbnail = await _paperless.GetDocumentThumbnailAsync(doc.PaperlessId);
             NotifyChanged();
         }
     }

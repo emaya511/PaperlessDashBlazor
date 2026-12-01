@@ -50,6 +50,7 @@
                 @foreach (var card in _currentPage.Cards)
                 {
                     <DocCard Card="card"
+                             OnOpen="() => OpenExistingCardDialog(card)"
                              OnDelete="() => DeleteCard(card.Id)" />
                 }
             </div>
@@ -85,6 +86,19 @@ else
         }
         else
         {
+            <div class="dialog-queries">
+                @foreach (var q in _addedQueries)
+                {
+                    <QuerySelect Query="q"
+                                 Tags="_tags"
+                                 OnDelete="HandleDeleteQuery"
+                                 OnQueryChanged="HandleQueryChangedAsync" />
+                }
+                <QuerySelect Tags="_availableTags"
+                             OnAdd="HandleAddQuery"
+                             OnQueryChanged="HandleQueryChangedAsync" />
+            </div>
+
             if (_tagSelected)
             {
                 <div class="tag-list">
@@ -105,7 +119,7 @@ else
                 <div class="tag-list">
                     @foreach (var tag in FilteredTags)
                     {
-                        <button class="tag-item @(_selectedTag?.Id == tag.Id ? "selected" : "")"
+                        <button class="tag-item @(_selectedTag?.PaperlessId == tag.PaperlessId ? "selected" : "")"
                                 @onclick="() => OnTagSelectedAsync(tag)">
                             <span class="tag-dot" style="background:@tag.CssColour"></span>
                             <span class="tag-label">@tag.Name</span>
@@ -116,18 +130,13 @@ else
             }
         }
 
-        <div class="dialog-actions">
-                <QuerySelect/>
-
-        </div>    
-
 
 
         <div class="dialog-actions">
             <button class="btn-cancel" @onclick="CloseDocDialog">Cancel</button>
             <button class="btn-create" @onclick="ConfirmDocCard"
-                    disabled="@(_selectedDoc is null || _savingCard)">
-                @(_savingCard ? "Saving…" : "Add Card")
+                    disabled="@((_editingCardId is null && _selectedDoc is null) || _savingCard)">
+                @(_savingCard ? "Saving…" : (_editingCardId.HasValue ? "Save" : "Add Card"))
             </button>
         </div>
     </div>
@@ -145,13 +154,16 @@ else
     private bool _tagsLoading;
     private bool _savingCard;
     private bool _tagSelected;
-    private List<PaperlessTag> _tags = [];
-    private PaperlessTag? _selectedTag;
-    private PaperlessDocument? _selectedDoc;
+    private List<TagEntity> _tags = [];
+    private List<TagEntity> _availableTags = [];
+    private TagEntity? _selectedTag;
+    private DocEntity? _selectedDoc;
     private string _tagSearch = string.Empty;
-    private List<PaperlessDocument> _previewDocs = [];
+    private List<DocEntity> _previewDocs = [];
+    private List<PaperlessQuery> _addedQueries = [];
+    private Guid? _editingCardId;
 
-    private IEnumerable<PaperlessTag> FilteredTags =>
+    private IEnumerable<TagEntity> FilteredTags =>
         string.IsNullOrWhiteSpace(_tagSearch)
             ? _tags
             : _tags.Where(t => t.Name.Contains(_tagSearch, StringComparison.OrdinalIgnoreCase));
@@ -201,12 +213,12 @@ else
 
     // ── Doc dialog ────────────────────────────────────────────────────────
 
-    private async Task OnTagSelectedAsync(PaperlessTag selectedTag)
+    private async Task OnTagSelectedAsync(TagEntity selectedTag)
     {
         _selectedTag = selectedTag;
         _tagSelected = true;
 
-        var (docs, _) = await PaperlessService.GetDocumentsByTagAsync(selectedTag.Id);
+        var (docs, _) = await PaperlessService.GetDocumentsByTagAsync(selectedTag.PaperlessId);
         _previewDocs = docs;
         StateHasChanged();
     }
@@ -218,13 +230,37 @@ else
         _selectedDoc = null;
         _tagSearch = string.Empty;
         _tagSelected = false;
+        _addedQueries = [];
+        _editingCardId = null;
         _showDocDialog = true;
         _tagsLoading = true;
         StateHasChanged();
 
         _tags = await PaperlessService.GetTagsAsync();
+        _availableTags = _tags;
         _tagsLoading = false;
         StateHasChanged();
+    }
+
+    private async Task OpenExistingCardDialog(DocCardModel card)
+    {
+        _showPicker = false;
+        _selectedTag = null;
+        _selectedDoc = null;
+        _tagSearch = string.Empty;
+        _editingCardId = card.Id;
+        _addedQueries = card.Queries
+            .Select(q => new PaperlessQuery(q.ToEntity(), PaperlessService))
+            .ToList();
+        _showDocDialog = true;
+        _tagsLoading = true;
+        StateHasChanged();
+
+        _tags = await PaperlessService.GetTagsAsync();
+        _availableTags = _tags;
+        _tagsLoading = false;
+
+        await RunCombinedQueryAsync(null);
     }
 
     private void CloseDocDialog()
@@ -233,13 +269,85 @@ else
         _selectedTag = null;
         _selectedDoc = null;
         _tagSelected = false;
+        _editingCardId = null;
+        _addedQueries.Clear();
+    }
+
+    private async Task HandleAddQuery(PaperlessQuery query)
+    {
+        _addedQueries.Add(query);
+        await RunCombinedQueryAsync(null);
+    }
+
+    private async Task HandleDeleteQuery(PaperlessQuery query)
+    {
+        _addedQueries.Remove(query);
+        await RunCombinedQueryAsync(null);
+    }
+
+    private async Task HandleQueryChangedAsync(PaperlessQuery? activeQuery)
+    {
+        await RunCombinedQueryAsync(activeQuery);
+    }
+
+    private async Task RunCombinedQueryAsync(PaperlessQuery? draftQuery)
+    {
+        var queryParts = _addedQueries
+            .Select(q => q.ToQueryParam())
+            .Where(p => !string.IsNullOrEmpty(p))
+            .ToList();
+
+        if (draftQuery is not null && !_addedQueries.Contains(draftQuery))
+        {
+            var draftPart = draftQuery.ToQueryParam();
+            if (!string.IsNullOrEmpty(draftPart))
+                queryParts.Add(draftPart);
+        }
+
+        var combined = string.Concat(queryParts);
+        if (string.IsNullOrEmpty(combined))
+        {
+            _tagSelected = false;
+            _previewDocs = [];
+            _availableTags = _tags;
+            StateHasChanged();
+            return;
+        }
+
+        _tagSelected = true;
+        var (docs, _) = await PaperlessService.GetDocumentsAsync(combined);
+        _previewDocs = docs;
+
+        // Filter available tags for the next query to only tags present on returned docs
+        if (_addedQueries.Count > 0)
+        {
+            var docTagIds = _previewDocs.SelectMany(d => d.Tags).Select(t => t.PaperlessId).ToHashSet();
+            _availableTags = _tags.Where(t => docTagIds.Contains(t.PaperlessId)).ToList();
+        }
+        else
+        {
+            _availableTags = _tags;
+        }
+
+        StateHasChanged();
     }
 
     private async Task ConfirmDocCard()
     {
-        if (_selectedDoc is null || _currentPage is null) return;
+        if (_currentPage is null) return;
+
+        if (_editingCardId.HasValue)
+        {
+            _savingCard = true;
+            await _currentPage.UpdateCardQueriesAsync(_editingCardId.Value, _addedQueries);
+            _savingCard = false;
+            CloseDocDialog();
+            return;
+        }
+
+        if (_selectedDoc is null) return;
         _savingCard = true;
-        await _currentPage.AddCardAsync(_selectedDoc.Id, _selectedDoc.Title ?? string.Empty);
+        await _currentPage.AddCardAsync(_selectedDoc.PaperlessId, _selectedDoc.Title ?? string.Empty, _addedQueries);
         _savingCard = false;
         CloseDocDialog();
     }

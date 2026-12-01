@@ -1,15 +1,180 @@
-<div class="dash-card card-doc">
+@using PaperlessDashBlazor.Data
+@using PaperlessDashBlazor.Models
+@inject PaperlessService PaperlessService
 
+<div class="query-card" @onclick:stopPropagation="true">
+    @* 1. Search type dropdown *@
+    <select class="query-select-type"
+            value="@CurrentType"
+            @onchange="OnTypeChanged">
+        <option value="@QueryType.Tag">Tag</option>
+        <option value="@QueryType.Title">Title</option>
+        <option value="@QueryType.ArchiveNumber">Archive #</option>
+        <option value="@QueryType.AddedDate">Added Date</option>
+        <option value="@QueryType.Id">ID</option>
+    </select>
 
+    @* 2. Tag dropdown OR date/text input *@
+    @if (CurrentType == QueryType.Tag)
+    {
+        <select class="query-select-value"
+                value="@(CurrentTag?.PaperlessId.ToString() ?? string.Empty)"
+                @onchange="OnTagChanged">
+            <option value="">Select tag...</option>
+            @foreach (var tag in Tags)
+            {
+                <option value="@tag.PaperlessId">@tag.Name</option>
+            }
+        </select>
+    }
+    else if (CurrentType == QueryType.AddedDate)
+    {
+        <input type="date"
+               class="query-input-text"
+               value="@CurrentSearchText"
+               @onchange="OnSearchTextChanged" />
+    }
+    else
+    {
+        <input type="text"
+               class="query-input-text"
+               placeholder="@GetPlaceholder()"
+               value="@CurrentSearchText"
+               @oninput="OnSearchTextChanged" />
+    }
 
-
-
-    <button class="query-card" title="Remove card"
-            @onclick:stopPropagation="true">
-        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16">
-            <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
-            <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
-        </svg>
-    </button>
-    
+    @* 3. Action button: '+' when Query is null, trash when Query is not null *@
+    @if (Query is null)
+    {
+        <button class="query-btn query-btn-add"
+                title="Add query"
+                @onclick="HandleAddAsync">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/>
+            </svg>
+        </button>
+    }
+    else
+    {
+        <button class="query-btn query-btn-delete"
+                title="Remove query"
+                @onclick="HandleDeleteAsync">
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
+                <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
+            </svg>
+        </button>
+    }
 </div>
+
+@code {
+    [Parameter]
+    public PaperlessQuery? Query { get; set; }
+
+    [Parameter]
+    public List<TagEntity> Tags { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<PaperlessQuery> OnAdd { get; set; }
+
+    [Parameter]
+    public EventCallback<PaperlessQuery> OnDelete { get; set; }
+
+    [Parameter]
+    public EventCallback<PaperlessQuery?> OnQueryChanged { get; set; }
+
+    // Draft state used when Query is null
+    private QueryType _draftType = QueryType.Tag;
+    private TagEntity? _draftTag;
+    private string? _draftSearchText;
+
+    private QueryType CurrentType => Query?.Type ?? _draftType;
+    private TagEntity? CurrentTag => Query is not null ? Query.TagSelected : _draftTag;
+    private string? CurrentSearchText => Query is not null ? Query.SearchText : _draftSearchText;
+
+    private string GetPlaceholder() => CurrentType switch
+    {
+        QueryType.ArchiveNumber => "Archive #...",
+        QueryType.Id => "Document ID...",
+        _ => "Search name..."
+    };
+
+    private async Task OnTypeChanged(ChangeEventArgs e)
+    {
+        if (!Enum.TryParse<QueryType>(e.Value?.ToString(), out var type)) return;
+
+        if (Query is not null)
+        {
+            Query.Type = type;
+            if (type == QueryType.Tag) Query.SearchText = null;
+            else Query.TagSelected = null;
+        }
+        else
+        {
+            _draftType = type;
+            if (type == QueryType.Tag) _draftSearchText = null;
+            else _draftTag = null;
+        }
+
+        if (OnQueryChanged.HasDelegate)
+            await OnQueryChanged.InvokeAsync(Query);
+    }
+
+    private async Task OnTagChanged(ChangeEventArgs e)
+    {
+        TagEntity? tag = int.TryParse(e.Value?.ToString(), out var tagId)
+            ? Tags.FirstOrDefault(t => t.PaperlessId == tagId)
+            : null;
+
+        if (Query is not null)
+            Query.TagSelected = tag;
+        else
+            _draftTag = tag;
+
+        if (OnQueryChanged.HasDelegate)
+            await OnQueryChanged.InvokeAsync(BuildCurrentQuerySnapshot());
+    }
+
+    private async Task OnSearchTextChanged(ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString();
+        if (Query is not null)
+            Query.SearchText = text;
+        else
+            _draftSearchText = text;
+
+        if (OnQueryChanged.HasDelegate)
+            await OnQueryChanged.InvokeAsync(BuildCurrentQuerySnapshot());
+    }
+
+    private PaperlessQuery BuildCurrentQuerySnapshot() => Query ?? new PaperlessQuery(PaperlessService)
+    {
+        Type = _draftType,
+        TagSelected = _draftTag,
+        SearchText = _draftSearchText
+    };
+
+    private async Task HandleAddAsync()
+    {
+        var newQuery = new PaperlessQuery(PaperlessService)
+        {
+            Type = _draftType,
+            TagSelected = _draftTag,
+            SearchText = _draftSearchText
+        };
+
+        // Reset draft inputs
+        _draftType = QueryType.Tag;
+        _draftTag = null;
+        _draftSearchText = null;
+
+        if (OnAdd.HasDelegate)
+            await OnAdd.InvokeAsync(newQuery);
+    }
+
+    private async Task HandleDeleteAsync()
+    {
+        if (Query is not null && OnDelete.HasDelegate)
+            await OnDelete.InvokeAsync(Query);
+    }
+}
