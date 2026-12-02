@@ -99,28 +99,20 @@ public class DashboardDbService(IDbContextFactory<AppDbContext> dbFactory)
         return await db.Tags.AsNoTracking().OrderBy(t => t.Name).ToListAsync();
     }
 
-    public async Task UpsertTagsAsync(IEnumerable<TagEntity> tags)
+    public async Task UpsertTagsAsync(IEnumerable<PaperlessTag> tags)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var existing = await db.Tags.ToDictionaryAsync(t => t.PaperlessId);
 
         foreach (var tag in tags)
         {
-            if (existing.TryGetValue(tag.PaperlessId, out var entity))
+            if (existing.TryGetValue(tag.Id, out var entity))
             {
                 entity.Name = tag.Name;
-                entity.Colour = tag.Colour;
-                entity.DocumentCount = tag.DocumentCount;
             }
             else
             {
-                db.Tags.Add(new TagEntity
-                {
-                    PaperlessId = tag.PaperlessId,
-                    Name = tag.Name,
-                    Colour = tag.Colour,
-                    DocumentCount = tag.DocumentCount
-                });
+                db.Tags.Add(new TagEntity(tag));
             }
         }
 
@@ -140,7 +132,7 @@ public class DashboardDbService(IDbContextFactory<AppDbContext> dbFactory)
                              .FirstOrDefaultAsync(d => d.PaperlessId == paperlessId);
     }
 
-    public async Task UpsertDocsAsync(IEnumerable<DocEntity> docs)
+    public async Task UpsertDocsAsync(IEnumerable<PaperlessDocument> docs)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var existingDocs = await db.Docs.Include(d => d.Tags).ToDictionaryAsync(d => d.PaperlessId);
@@ -149,27 +141,20 @@ public class DashboardDbService(IDbContextFactory<AppDbContext> dbFactory)
         foreach (var doc in docs)
         {
             var docTags = doc.Tags
-                .Where(t => allTags.ContainsKey(t.PaperlessId))
-                .Select(t => allTags[t.PaperlessId])
+                .Where(id => allTags.ContainsKey(id))
+                .Select(id => allTags[id])
                 .ToList();
 
-            if (existingDocs.TryGetValue(doc.PaperlessId, out var entity))
+            if (existingDocs.TryGetValue(doc.Id, out var entity))
             {
                 entity.Title = doc.Title;
                 entity.Created = doc.Created;
-                entity.Correspondent = doc.Correspondent;
                 entity.Tags = docTags;
             }
             else
             {
-                db.Docs.Add(new DocEntity
-                {
-                    PaperlessId = doc.PaperlessId,
-                    Title = doc.Title,
-                    Created = doc.Created,
-                    Correspondent = doc.Correspondent,
-                    Tags = docTags
-                });
+                var newEntity = new DocEntity(doc) { Tags = docTags };
+                db.Docs.Add(newEntity);
             }
         }
 

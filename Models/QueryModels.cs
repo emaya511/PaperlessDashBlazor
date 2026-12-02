@@ -2,6 +2,7 @@ using PaperlessDashBlazor.Data;
 using PaperlessDashBlazor.Services;
 
 namespace PaperlessDashBlazor.Models;
+
 public enum QueryType
 {
     Tag,
@@ -13,51 +14,25 @@ public enum QueryType
 
 public class PaperlessQuery
 {
-    private readonly PaperlessService _paperless;
-
     public QueryType Type { get; set; } = QueryType.Tag;
 
     /// <summary>Selected tag when Type == QueryType.Tag</summary>
-    public TagEntity? TagSelected { get; set; }
+    public PaperlessTag? TagSelected { get; set; }
 
-    /// <summary>Search text when Type == QueryType.FullText</summary>
+    /// <summary>Search text when Type == QueryType.Title / ArchiveNumber / AddedDate / Id</summary>
     public string? SearchText { get; set; }
 
-    public int PageSize { get; set; } = 10;
+    public PaperlessQuery(PaperlessService _) { }
 
-    // ── Execution State ───────────────────────────────────────────────────
-    public bool IsLoading { get; set; }
-    public string? ErrorMessage { get; set; }
-    public DateTime? LastRefreshed { get; set; }
-
-    // ── Results ───────────────────────────────────────────────────────────
-    public List<DocEntity> Documents { get; set; } = [];
-    public int TotalCount { get; set; }
-
-    // ── Selected Document & Preview Details ──────────────────────────────
-    public DocEntity? DocSelected { get; set; }
-    public string? SelectedDocThumbnail { get; set; }
-
-    /// <summary>Event raised whenever state changes (results loaded, selection changed)</summary>
-    public event Action? OnChange;
-    public void NotifyChanged() => OnChange?.Invoke();
-    public QueryEntity Query {get; set;}
-    public PaperlessQuery(PaperlessService paperless)
+    public PaperlessQuery(QueryEntity qryEnty, PaperlessService _)
     {
-        _paperless = paperless;
-        Query = new QueryEntity();
-    }
-    public PaperlessQuery(QueryEntity qryEnty, PaperlessService paperless)
-    {
-        _paperless = paperless;
-        Query = qryEnty;
         Type = qryEnty.Type;
         SearchText = qryEnty.SearchText;
         if (qryEnty.TagId.HasValue)
         {
-            TagSelected = new TagEntity
+            TagSelected = new PaperlessTag
             {
-                PaperlessId = qryEnty.TagId.Value,
+                Id = qryEnty.TagId.Value,
                 Name = qryEnty.TagName ?? string.Empty
             };
         }
@@ -67,7 +42,7 @@ public class PaperlessQuery
     public QueryEntity ToEntity() => new()
     {
         Type = Type,
-        TagId = TagSelected?.PaperlessId,
+        TagId = TagSelected?.Id,
         TagName = TagSelected?.Name,
         SearchText = SearchText
     };
@@ -75,11 +50,44 @@ public class PaperlessQuery
     /// <summary>Builds the Paperless-NGX query parameter fragment (e.g. "tags__id__all=5&amp;").</summary>
     public string ToQueryParam() => Type switch
     {
-        QueryType.Tag when TagSelected is not null => $"tags__id__all={TagSelected.PaperlessId}&",
+        QueryType.Tag when TagSelected is not null => $"tags__id__all={TagSelected.Id}&",
         QueryType.Title when !string.IsNullOrWhiteSpace(SearchText) => $"title__icontains={Uri.EscapeDataString(SearchText.Trim())}&",
         QueryType.ArchiveNumber when !string.IsNullOrWhiteSpace(SearchText) => $"archive_serial_number={Uri.EscapeDataString(SearchText.Trim())}&",
         QueryType.AddedDate when !string.IsNullOrWhiteSpace(SearchText) => $"added__date={Uri.EscapeDataString(SearchText.Trim())}&",
         QueryType.Id when !string.IsNullOrWhiteSpace(SearchText) => $"id={Uri.EscapeDataString(SearchText.Trim())}&",
         _ => string.Empty
     };
+
+    /// <summary>Combines multiple queries into a single Paperless-NGX query string, merging Tag queries into tags__id__all=1,2&amp;.</summary>
+    public static string BuildCombinedQueryString(IEnumerable<PaperlessQuery> queries)
+    {
+        var list = queries.ToList();
+        var tagIds = list
+            .Where(q => q.Type == QueryType.Tag && q.TagSelected is not null)
+            .Select(q => q.TagSelected!.Id)
+            .Distinct()
+            .ToList();
+
+        var parts = new List<string>();
+        if (tagIds.Count > 0)
+            parts.Add($"tags__id__all={string.Join(",", tagIds)}&");
+
+        var docIds = list
+            .Where(q => q.Type == QueryType.Id && !string.IsNullOrWhiteSpace(q.SearchText))
+            .Select(q => Uri.EscapeDataString(q.SearchText!.Trim()))
+            .Distinct()
+            .ToList();
+
+        if (docIds.Count == 1)
+            parts.Add($"id={docIds[0]}&");
+        else if (docIds.Count > 1)
+            parts.Add($"id__in={string.Join(",", docIds)}&");
+
+        parts.AddRange(list
+            .Where(q => q.Type != QueryType.Tag && q.Type != QueryType.Id)
+            .Select(q => q.ToQueryParam())
+            .Where(p => !string.IsNullOrEmpty(p)));
+
+        return string.Concat(parts);
+    }
 }

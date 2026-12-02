@@ -37,7 +37,7 @@ public class DocCardModel
     public QueryType Type { get; set; } = QueryType.Tag;
 
     /// <summary>Selected tag when Type == QueryType.Tag</summary>
-    public TagEntity? TagSelected { get; set; }
+    public PaperlessTag? TagSelected { get; set; }
 
     /// <summary>Search text when Type == QueryType.FullText</summary>
     public string? SearchText { get; set; }
@@ -50,11 +50,11 @@ public class DocCardModel
     public DateTime? LastRefreshed { get; set; }
 
     // ── Results ───────────────────────────────────────────────────────────
-    public List<DocEntity> Documents { get; set; } = [];
+    public List<PaperlessDocument> Documents { get; set; } = [];
     public int TotalCount { get; set; }
 
     // ── Selected Document & Preview Details ──────────────────────────────
-    public DocEntity? DocSelected { get; set; }
+    public PaperlessDocument? DocSelected { get; set; }
     public string? SelectedDocThumbnail { get; set; }
 
     /// <summary>Event raised whenever state changes (results loaded, selection changed)</summary>
@@ -105,7 +105,7 @@ public class DocCardModel
 
         try
         {
-            var combined = string.Concat(Queries.Select(q => q.ToQueryParam()));
+            var combined = PaperlessQuery.BuildCombinedQueryString(Queries);
             if (!string.IsNullOrEmpty(combined))
             {
                 var (docs, total) = await _paperless.GetDocumentsAsync(combined, PageSize);
@@ -114,7 +114,7 @@ public class DocCardModel
             }
             else if (Type == QueryType.Tag && TagSelected is not null)
             {
-                var (docs, total) = await _paperless.GetDocumentsByTagAsync(TagSelected.PaperlessId, PageSize);
+                var (docs, total) = await _paperless.GetDocumentsByTagAsync(TagSelected.Id, PageSize);
                 Documents = docs;
                 TotalCount = total;
             }
@@ -125,7 +125,7 @@ public class DocCardModel
             }
 
             // Auto-select first doc if none selected or previous selection gone
-            if (Documents.Count > 0 && (DocSelected is null || !Documents.Any(d => d.PaperlessId == DocSelected.PaperlessId)))
+            if (Documents.Count > 0 && (DocSelected is null || !Documents.Any(d => d.Id == DocSelected.Id)))
             {
                 await SelectDocumentAsync(Documents[0]);
             }
@@ -149,7 +149,7 @@ public class DocCardModel
 
     }
 
-    public async Task SelectDocumentAsync(DocEntity doc)
+    public async Task SelectDocumentAsync(PaperlessDocument doc)
     {
         //await Query.SelectDocumentAsync(doc);
 
@@ -158,9 +158,9 @@ public class DocCardModel
         SelectedDocThumbnail = null;
         NotifyChanged();
 
-        if (doc.PaperlessId > 0)
+        if (doc.Id > 0)
         {
-            SelectedDocThumbnail = await _paperless.GetDocumentThumbnailAsync(doc.PaperlessId);
+            SelectedDocThumbnail = await _paperless.GetDocumentThumbnailAsync(doc.Id);
             NotifyChanged();
         }
     }

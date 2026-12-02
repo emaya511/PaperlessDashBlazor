@@ -48,9 +48,9 @@ public class DashPage
             var query = new PaperlessQuery(_paperless)
             {
                 Type = QueryType.Tag,
-                TagSelected = new TagEntity
+                TagSelected = new PaperlessTag
                 {
-                    PaperlessId = card.DocId!.Value,
+                    Id = card.DocId!.Value,
                     Name = card.DocName ?? string.Empty
                 }
             };

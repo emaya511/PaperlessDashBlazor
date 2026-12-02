@@ -18,12 +18,12 @@
     @if (CurrentType == QueryType.Tag)
     {
         <select class="query-select-value"
-                value="@(CurrentTag?.PaperlessId.ToString() ?? string.Empty)"
+                value="@(CurrentTag?.Id.ToString() ?? string.Empty)"
                 @onchange="OnTagChanged">
             <option value="">Select tag...</option>
             @foreach (var tag in Tags)
             {
-                <option value="@tag.PaperlessId">@tag.Name</option>
+                <option value="@tag.Id">@tag.Name</option>
             }
         </select>
     }
@@ -72,7 +72,7 @@
     public PaperlessQuery? Query { get; set; }
 
     [Parameter]
-    public List<TagEntity> Tags { get; set; } = [];
+    public List<PaperlessTag> Tags { get; set; } = [];
 
     [Parameter]
     public EventCallback<PaperlessQuery> OnAdd { get; set; }
@@ -85,11 +85,11 @@
 
     // Draft state used when Query is null
     private QueryType _draftType = QueryType.Tag;
-    private TagEntity? _draftTag;
+    private PaperlessTag? _draftTag;
     private string? _draftSearchText;
 
     private QueryType CurrentType => Query?.Type ?? _draftType;
-    private TagEntity? CurrentTag => Query is not null ? Query.TagSelected : _draftTag;
+    private PaperlessTag? CurrentTag => Query is not null ? Query.TagSelected : _draftTag;
     private string? CurrentSearchText => Query is not null ? Query.SearchText : _draftSearchText;
 
     private string GetPlaceholder() => CurrentType switch
@@ -122,8 +122,8 @@
 
     private async Task OnTagChanged(ChangeEventArgs e)
     {
-        TagEntity? tag = int.TryParse(e.Value?.ToString(), out var tagId)
-            ? Tags.FirstOrDefault(t => t.PaperlessId == tagId)
+        PaperlessTag? tag = int.TryParse(e.Value?.ToString(), out var tagId)
+            ? Tags.FirstOrDefault(t => t.Id == tagId)
             : null;
 
         if (Query is not null)

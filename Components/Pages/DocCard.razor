@@ -27,9 +27,9 @@
     @* Card header *@
     <div class="card-tag-header">
         <span class="card-tag-name">@(Card?.Title ?? "Untagged")</span>
-        @if (Card?.Query is not null)
+        @if (Card is not null)
         {
-            <span class="card-doc-count">@Card.Query.TotalCount</span>
+            <span class="card-doc-count">@Card.TotalCount</span>
         }
     </div>
 

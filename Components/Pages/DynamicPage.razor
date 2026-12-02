@@ -152,7 +152,7 @@ else
         _editingCard = null;
     }
 
-    private async Task ConfirmDocCard((DocEntity? SelectedDoc, List<PaperlessQuery> Queries) result)
+    private async Task ConfirmDocCard((PaperlessDocument? SelectedDoc, List<PaperlessQuery> Queries) result)
     {
         if (_currentPage is null) return;
 
@@ -164,7 +164,7 @@ else
         }
 
         if (result.SelectedDoc is null) return;
-        await _currentPage.AddCardAsync(result.SelectedDoc.PaperlessId, result.SelectedDoc.Title ?? string.Empty, result.Queries);
+        await _currentPage.AddCardAsync(result.SelectedDoc.Id, result.SelectedDoc.Title ?? string.Empty, result.Queries);
         CloseDocDialog();
     }
 
