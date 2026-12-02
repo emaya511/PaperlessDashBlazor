@@ -83,17 +83,14 @@ public class DocCardModel
     public DocCardModel(CardEntity card, PaperlessService paperless)
     {
         Card = card;
-        List<QueryEntity> queryEntities  = card.Queries;
+        Id = card.Id;
+        Title = card.DocName ?? "Untagged";
         _paperless = paperless;
 
-        foreach(var query in queryEntities)
+        foreach (var query in card.Queries)
         {
-           PaperlessQuery PLQry = new PaperlessQuery(query,_paperless); 
+            Queries.Add(new PaperlessQuery(query, _paperless));
         }
-        //Id = card.ID;
-        //Query = query;
-        //Title = title ?? query.TagSelected?.Name ?? "Untagged";
-        //Query.OnChange += () => OnChange?.Invoke();
     }
 
     
@@ -108,7 +105,14 @@ public class DocCardModel
 
         try
         {
-            if (Type == QueryType.Tag && TagSelected is not null)
+            var combined = PaperlessQuery.BuildCombinedQueryString(Queries);
+            if (!string.IsNullOrEmpty(combined))
+            {
+                var (docs, total) = await _paperless.GetDocumentsAsync(combined, PageSize);
+                Documents = docs;
+                TotalCount = total;
+            }
+            else if (Type == QueryType.Tag && TagSelected is not null)
             {
                 var (docs, total) = await _paperless.GetDocumentsByTagAsync(TagSelected.Id, PageSize);
                 Documents = docs;

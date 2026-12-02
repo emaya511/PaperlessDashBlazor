@@ -1,12 +1,108 @@
 .query-card {
     border-radius: 10px;
     background: #1e1e2e;
-    border: 1px solid rgba(255,255,255,0.12);
-    overflow: hidden;
-    position: relative;
-    transition: box-shadow 0.2s, border-color 0.2s;
+    border: 1px solid rgba(255, 255, 255, 0.12);
     display: flex;
-    flex-direction: column;
-    width: 360px;
-    height: 80px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    min-height: 52px;
+    margin-bottom: 8px;
+    transition: box-shadow 0.2s, border-color 0.2s;
+}
+
+.query-card:hover {
+    border-color: rgba(255, 255, 255, 0.25);
+}
+
+.query-select-type,
+.query-select-value,
+.query-input-text {
+    background: #2a2a3e;
+    color: #e2e8f0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 0.875rem;
+    outline: none;
+    height: 36px;
+}
+
+.query-select-type {
+    width: 90px;
+    flex-shrink: 0;
+}
+
+.query-select-value,
+.query-input-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.query-select-type:focus,
+.query-select-value:focus,
+.query-input-text:focus {
+    border-color: #7c3aed;
+}
+
+.query-btn {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.query-btn-add {
+    background: rgba(124, 58, 237, 0.2);
+    color: #c4b5fd;
+    border-color: rgba(124, 58, 237, 0.4);
+}
+
+.query-btn-add:hover {
+    background: #7c3aed;
+    color: #ffffff;
+}
+
+.query-btn-delete {
+    background: rgba(239, 68, 68, 0.15);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+.query-btn-delete:hover {
+    background: #ef4444;
+    color: #ffffff;
+}
+
+
+.query-btn-add {
+    background: rgba(124, 58, 237, 0.2);
+    color: #c4b5fd;
+    border-color: rgba(124, 58, 237, 0.4);
+}
+
+.query-btn-add:hover {
+    background: #7c3aed;
+    color: #ffffff;
+}
+
+.query-btn-delete {
+    background: rgba(239, 68, 68, 0.15);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+.query-btn-delete:hover {
+    background: #ef4444;
+    color: #ffffff;
 }

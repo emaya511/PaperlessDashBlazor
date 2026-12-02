@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PaperlessDashBlazor.Data;
 using PaperlessDashBlazor.Models;
 
 namespace PaperlessDashBlazor.Services;
@@ -32,13 +33,13 @@ public class PaperlessService
 
     // ── Documents ─────────────────────────────────────────────────────────
 
-    /// <summary>Returns up to <paramref name="limit"/> documents that have the given tag.</summary>
-    public async Task<(List<PaperlessDocument> Documents, int TotalCount)> GetDocumentsByTagAsync(
-        int tagId, int limit = 10)
+    /// <summary>Returns up to <paramref name="limit"/> documents matching a raw query string (e.g. "tags__id__all=5&amp;").</summary>
+    public async Task<(List<PaperlessDocument> Documents, int TotalCount)> GetDocumentsAsync(
+        string queryString, int limit = 10)
     {
         try
         {
-            var url = $"api/documents/?tags__id__all={tagId}&page_size={limit}&ordering=-created";
+            var url = $"api/documents/?{queryString}page_size={limit}&ordering=-created";
             var response = await _http.GetStringAsync(url);
             var page = JsonSerializer.Deserialize<PaperlessPage<PaperlessDocument>>(response, _json);
             return (page?.Results ?? [], page?.Count ?? 0);
@@ -48,6 +49,30 @@ public class PaperlessService
             return ([], 0);
         }
     }
+
+    public async Task<(List<PaperlessDocument> Documents, int TotalCount)> GetRecentDocumentsAsync(
+         int limit = 30)
+    {
+        try
+        {
+            var url = $"api/documents/?ordering=-added&page_size={limit}";
+            var response = await _http.GetStringAsync(url);
+            var page = JsonSerializer.Deserialize<PaperlessPage<PaperlessDocument>>(response, _json);
+            return (page?.Results ?? [], page?.Count ?? 0);
+        }
+        catch
+        {
+            return ([], 0);
+        }
+    }
+
+
+
+
+    /// <summary>Returns up to <paramref name="limit"/> documents that have the given tag.</summary>
+    public async Task<(List<PaperlessDocument> Documents, int TotalCount)> GetDocumentsByTagAsync(
+        int tagId, int limit = 10)
+        => await GetDocumentsAsync($"tags__id__all={tagId}&", limit);
 
     /// <summary>Returns the URL to open a document directly in Paperless-NGX.</summary>
     public string GetDocumentUrl(int documentId) =>

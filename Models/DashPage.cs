@@ -67,21 +67,33 @@ public class DashPage
 
     // ── Card CRUD ─────────────────────────────────────────────────────────
 
-    public async Task<DocCardModel> AddCardAsync(int docId, string docName)
+    public async Task<DocCardModel> AddCardAsync(int docId, string docName, List<PaperlessQuery>? queries = null)
     {
-        var cardEntity = await _db.AddDocCardAsync(Id, docId, docName);
+        var queryEntities = queries?.Select(q => q.ToEntity()).ToList() ?? [];
+        var cardEntity = await _db.AddDocCardAsync(Id, docId, docName, queryEntities);
 
-        var query = new PaperlessQuery(_paperless)
-        {
-            Type = QueryType.Tag,
-            TagSelected = new PaperlessTag { Id = docId, Name = docName }
-        };
-        //var card = new DocCardModel(cardEntity.Id, query, docName);
         var card = new DocCardModel(cardEntity, _paperless);
         await card.InitializeAsync();
         Cards.Add(card);
         OnChange?.Invoke();
         return card;
+    }
+
+    public async Task UpdateCardQueriesAsync(Guid cardId, List<PaperlessQuery> queries)
+    {
+        var queryEntities = queries.Select(q => q.ToEntity()).ToList();
+        await _db.UpdateCardQueriesAsync(cardId, queryEntities);
+
+        var card = Cards.FirstOrDefault(c => c.Id == cardId);
+        if (card is not null)
+        {
+            card.Card.Queries = queryEntities;
+            card.Queries.Clear();
+            foreach (var qe in queryEntities)
+                card.Queries.Add(new PaperlessQuery(qe, _paperless));
+            await card.InitializeAsync();
+        }
+        OnChange?.Invoke();
     }
 
     public async Task DeleteCardAsync(Guid cardId)

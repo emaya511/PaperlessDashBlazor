@@ -50,6 +50,7 @@
                 @foreach (var card in _currentPage.Cards)
                 {
                     <DocCard Card="card"
+                             OnOpen="() => OpenExistingCardDialog(card)"
                              OnDelete="() => DeleteCard(card.Id)" />
                 }
             </div>
@@ -70,67 +71,9 @@ else
 @* ── Doc card setup dialog ──────────────────────────────────── *@
 @if (_showDocDialog)
 {
-    <div class="modal-backdrop" @onclick="CloseDocDialog"></div>
-    <div class="doc-dialog" @onclick:stopPropagation="true">
-        <h5>Configure Doc Card</h5>
-        <p class="dialog-hint">Choose a tag — the card will display all documents with that tag.</p>
-
-        @if (_tagsLoading)
-        {
-            <p class="dialog-loading">Loading tags from Paperless-NGX…</p>
-        }
-        else if (_tags.Count == 0)
-        {
-            <p class="dialog-error">⚠ Could not load tags. Check your <code>.env</code> connection settings.</p>
-        }
-        else
-        {
-            if (_tagSelected)
-            {
-                <div class="tag-list">
-                    @foreach (var doc in _previewDocs)
-                    {
-                        <button class="tag-item @(_selectedDoc?.Title == doc.Title ? "selected" : "")"
-                                @onclick="() => _selectedDoc = doc">
-                            <span class="tag-label">@doc.Title</span>
-                        </button>
-                    }
-                </div>
-            }
-            else
-            {
-                <input type="text" class="tag-search" placeholder="Search tags…"
-                       @bind="_tagSearch" @bind:event="oninput" />
-
-                <div class="tag-list">
-                    @foreach (var tag in FilteredTags)
-                    {
-                        <button class="tag-item @(_selectedTag?.Id == tag.Id ? "selected" : "")"
-                                @onclick="() => OnTagSelectedAsync(tag)">
-                            <span class="tag-dot" style="background:@tag.CssColour"></span>
-                            <span class="tag-label">@tag.Name</span>
-                            <span class="tag-count">@tag.DocumentCount docs</span>
-                        </button>
-                    }
-                </div>
-            }
-        }
-
-        <div class="dialog-actions">
-                <QuerySelect/>
-
-        </div>    
-
-
-
-        <div class="dialog-actions">
-            <button class="btn-cancel" @onclick="CloseDocDialog">Cancel</button>
-            <button class="btn-create" @onclick="ConfirmDocCard"
-                    disabled="@(_selectedDoc is null || _savingCard)">
-                @(_savingCard ? "Saving…" : "Add Card")
-            </button>
-        </div>
-    </div>
+    <DocSelectDlg EditingCard="_editingCard"
+                  OnClose="CloseDocDialog"
+                  OnSave="ConfirmDocCard" />
 }
 
 @code {
@@ -142,19 +85,7 @@ else
 
     // ── Doc dialog state (UI-only) ────────────────────────────────────────
     private bool _showDocDialog;
-    private bool _tagsLoading;
-    private bool _savingCard;
-    private bool _tagSelected;
-    private List<PaperlessTag> _tags = [];
-    private PaperlessTag? _selectedTag;
-    private PaperlessDocument? _selectedDoc;
-    private string _tagSearch = string.Empty;
-    private List<PaperlessDocument> _previewDocs = [];
-
-    private IEnumerable<PaperlessTag> FilteredTags =>
-        string.IsNullOrWhiteSpace(_tagSearch)
-            ? _tags
-            : _tags.Where(t => t.Name.Contains(_tagSearch, StringComparison.OrdinalIgnoreCase));
+    private DocCardModel? _editingCard;
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
@@ -201,46 +132,39 @@ else
 
     // ── Doc dialog ────────────────────────────────────────────────────────
 
-    private async Task OnTagSelectedAsync(PaperlessTag selectedTag)
-    {
-        _selectedTag = selectedTag;
-        _tagSelected = true;
-
-        var (docs, _) = await PaperlessService.GetDocumentsByTagAsync(selectedTag.Id);
-        _previewDocs = docs;
-        StateHasChanged();
-    }
-
-    private async Task OpenDocDialog()
+    private void OpenDocDialog()
     {
         _showPicker = false;
-        _selectedTag = null;
-        _selectedDoc = null;
-        _tagSearch = string.Empty;
-        _tagSelected = false;
+        _editingCard = null;
         _showDocDialog = true;
-        _tagsLoading = true;
-        StateHasChanged();
+    }
 
-        _tags = await PaperlessService.GetTagsAsync();
-        _tagsLoading = false;
-        StateHasChanged();
+    private void OpenExistingCardDialog(DocCardModel card)
+    {
+        _showPicker = false;
+        _editingCard = card;
+        _showDocDialog = true;
     }
 
     private void CloseDocDialog()
     {
         _showDocDialog = false;
-        _selectedTag = null;
-        _selectedDoc = null;
-        _tagSelected = false;
+        _editingCard = null;
     }
 
-    private async Task ConfirmDocCard()
+    private async Task ConfirmDocCard((PaperlessDocument? SelectedDoc, List<PaperlessQuery> Queries) result)
     {
-        if (_selectedDoc is null || _currentPage is null) return;
-        _savingCard = true;
-        await _currentPage.AddCardAsync(_selectedDoc.Id, _selectedDoc.Title ?? string.Empty);
-        _savingCard = false;
+        if (_currentPage is null) return;
+
+        if (_editingCard is not null)
+        {
+            await _currentPage.UpdateCardQueriesAsync(_editingCard.Id, result.Queries);
+            CloseDocDialog();
+            return;
+        }
+
+        if (result.SelectedDoc is null) return;
+        await _currentPage.AddCardAsync(result.SelectedDoc.Id, result.SelectedDoc.Title ?? string.Empty, result.Queries);
         CloseDocDialog();
     }
 

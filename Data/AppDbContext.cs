@@ -6,6 +6,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<PageEntity> Pages { get; set; }
     public DbSet<CardEntity> Cards { get; set; }
+    public DbSet<QueryEntity> Queries { get; set; }
+    public DbSet<DocEntity> Docs { get; set; }
+    public DbSet<TagEntity> Tags { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -25,6 +28,31 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<CardEntity>(entity =>
         {
             entity.HasKey(c => c.Id);
+
+            entity.HasMany(c => c.Queries)
+                  .WithOne(q => q.Card)
+                  .HasForeignKey(q => q.CardId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<QueryEntity>(entity =>
+        {
+            entity.HasKey(q => q.Id);
+            entity.Property(q => q.Type).HasConversion<string>();
+        });
+
+        modelBuilder.Entity<TagEntity>(entity =>
+        {
+            entity.HasKey(t => t.Id);
+            entity.HasIndex(t => t.PaperlessId).IsUnique();
+        });
+
+        modelBuilder.Entity<DocEntity>(entity =>
+        {
+            entity.HasKey(d => d.Id);
+            entity.HasIndex(d => d.PaperlessId).IsUnique();
+            entity.HasMany(d => d.Tags)
+                  .WithMany(t => t.Docs);
         });
     }
 }
